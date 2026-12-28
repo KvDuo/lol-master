@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Aggregates, Champion, DraftAction, Preset, Team } from '../types'
+import type { Lang } from '../i18n'
+import { ROLE_LABEL, champ, strings } from '../i18n'
 import {
   BLUE_FIRST_PATTERN,
   fmtDate,
@@ -24,6 +26,7 @@ interface GameState {
 
 interface Props {
   data: Aggregates
+  lang: Lang
 }
 
 function emptyGame(
@@ -73,7 +76,11 @@ function gamesFromPreset(p: Preset): GameState[] {
   return games
 }
 
-export default function DraftBoard({ data }: Props) {
+export default function DraftBoard({ data, lang }: Props) {
+  const s = strings(lang)
+  const roleLabel = ROLE_LABEL[lang]
+  const champName = (name: string) => champ(name, lang)
+
   const champByName = useMemo(
     () => new Map<string, Champion>(data.champions.map((c) => [c.name, c])),
     [data.champions],
@@ -176,7 +183,7 @@ export default function DraftBoard({ data }: Props) {
     setPicker({ gameIdx, slot })
   }
 
-  function onSelectChampion(champ: Champion) {
+  function onSelectChampion(champion: Champion) {
     if (!picker) return
     const { gameIdx: gi, slot } = picker
     setGames((prev) =>
@@ -187,8 +194,8 @@ export default function DraftBoard({ data }: Props) {
           seq: slot.seq,
           type: slot.type,
           team_id: teamId,
-          champ_id: champ.id ?? '',
-          champ_name: champ.name,
+          champ_id: champion.id ?? '',
+          champ_name: champion.name,
         }
         const actions = [...g.actions.filter((a) => a.seq !== slot.seq), action].sort(
           (a, b) => a.seq - b.seq,
@@ -239,7 +246,7 @@ export default function DraftBoard({ data }: Props) {
     <div className="draft-board">
       <div className="toolbar card">
         <div className="field">
-          <label htmlFor="team-a">Team A</label>
+          <label htmlFor="team-a">{s.teamA}</label>
           <select
             id="team-a"
             className="select"
@@ -255,7 +262,7 @@ export default function DraftBoard({ data }: Props) {
         </div>
         <span className="vs">vs</span>
         <div className="field">
-          <label htmlFor="team-b">Team B</label>
+          <label htmlFor="team-b">{s.teamB}</label>
           <select
             id="team-b"
             className="select"
@@ -270,19 +277,19 @@ export default function DraftBoard({ data }: Props) {
           </select>
         </div>
         <div className="field">
-          <label htmlFor="format">Format</label>
+          <label htmlFor="format">{s.format}</label>
           <select
             id="format"
             className="select"
             value={format}
             onChange={(e) => onFormatChange(e.target.value)}
           >
-            <option value="best-of-3">Best of 3</option>
-            <option value="best-of-5">Best of 5</option>
+            <option value="best-of-3">{s.bo3}</option>
+            <option value="best-of-5">{s.bo5}</option>
           </select>
         </div>
         <div className="field field-grow">
-          <label htmlFor="preset">Real series preset</label>
+          <label htmlFor="preset">{s.preset}</label>
           <select
             id="preset"
             className="select"
@@ -292,10 +299,10 @@ export default function DraftBoard({ data }: Props) {
               if (p) loadPreset(p)
             }}
           >
-            {!preset && <option value="">Custom series</option>}
+            {!preset && <option value="">{s.customSeries}</option>}
             {data.presets.map((p) => (
               <option key={p.series_id} value={p.series_id}>
-                {p.teams[0].name} vs {p.teams[1].name} · {p.event} · {fmtDate(p.date)}
+                {s.presetOption(p.teams[0].name, p.teams[1].name, p.event, fmtDate(p.date))}
               </option>
             ))}
           </select>
@@ -308,17 +315,22 @@ export default function DraftBoard({ data }: Props) {
           {preset && (
             <>
               <span className="series-score">
-                {record(preset.teams[0].id).w} – {record(preset.teams[1].id).w}
+                {s.record(record(preset.teams[0].id).w, record(preset.teams[0].id).l)}
               </span>
               <span className="series-team">{teamB?.name ?? 'Team B'}</span>
             </>
           )}
-          {!preset && <><span className="series-score">vs</span><span className="series-team">{teamB?.name ?? 'Team B'}</span></>}
+          {!preset && (
+            <>
+              <span className="series-score">vs</span>
+              <span className="series-team">{teamB?.name ?? 'Team B'}</span>
+            </>
+          )}
         </div>
         <div className="series-sub">
           {preset
-            ? `${preset.event}${preset.stage ? ' · ' + preset.stage : ''} · ${fmtDate(preset.date)} · ${preset.format}`
-            : 'Custom series — pick champions in any slot to simulate a Fearless Draft'}
+            ? `${preset.event}${preset.stage ? ' · ' + preset.stage : ''} · ${fmtDate(preset.date)} · ${s.formatLong(preset.format)}`
+            : s.customHint}
         </div>
       </div>
 
@@ -333,7 +345,7 @@ export default function DraftBoard({ data }: Props) {
               aria-selected={i === gameIdx}
               className={cls}
               onClick={() => setGameIdx(i)}
-              title={winner ? `Winner: ${winner.name}` : 'Empty game'}
+              title={winner ? s.winnerTooltip(winner.name) : s.emptyGameTooltip}
             >
               G{g.gameNumber}
               {winner && (
@@ -346,8 +358,7 @@ export default function DraftBoard({ data }: Props) {
           )
         })}
         <div className="pool-summary">
-          <strong>G{game.gameNumber}</strong> · {locked.size} locked by Fearless · {usedNotLocked} used
-          this game · <strong>{available}</strong> of {data.champions.length} available
+          {s.poolSummary(game.gameNumber, locked.size, usedNotLocked, available, data.champions.length)}
         </div>
       </div>
 
@@ -355,8 +366,8 @@ export default function DraftBoard({ data }: Props) {
         {(['blue', 'red'] as const).map((side) => {
           const team = side === 'blue' ? blueTeam : redTeam
           const teamId = side === 'blue' ? game.blueTeamId : game.redTeamId
-          const bans = game.pattern.filter((s) => s.type === 'ban' && s.side === side)
-          const picks = game.pattern.filter((s) => s.type === 'pick' && s.side === side)
+          const bans = game.pattern.filter((slot) => slot.type === 'ban' && slot.side === side)
+          const picks = game.pattern.filter((slot) => slot.type === 'pick' && slot.side === side)
           const rec = record(teamId)
           return (
             <section key={side} className={`side-panel card side-${side}`}>
@@ -365,18 +376,14 @@ export default function DraftBoard({ data }: Props) {
                   <div className="side-team">{team?.name ?? teamId}</div>
                   <div className="side-meta">
                     <span className={`side-chip side-chip-${side}`}>
-                      {side === 'blue' ? 'Blue side' : 'Red side'}
+                      {side === 'blue' ? s.sideBlue : s.sideRed}
                     </span>
-                    {team && (
-                      <span className="muted">
-                        {team.games} games · {pct(team.win_rate)} WR
-                      </span>
-                    )}
+                    {team && <span className="muted">{s.sideMeta(team.games, pct(team.win_rate))}</span>}
                   </div>
                 </div>
                 {preset && (
-                  <div className="side-record" title="Series score">
-                    {rec.w}W – {rec.l}L
+                  <div className="side-record" title={s.seriesRecordTitle}>
+                    {s.record(rec.w, rec.l)}
                   </div>
                 )}
               </header>
@@ -392,13 +399,13 @@ export default function DraftBoard({ data }: Props) {
                       onClick={() => openPicker(slot)}
                       title={
                         action
-                          ? `G${game.gameNumber} ban #${slot.seq}: ${action.champ_name} — click to change`
-                          : `Ban slot #${slot.seq} — click to choose`
+                          ? s.banTitleFilled(game.gameNumber, slot.seq, champName(action.champ_name))
+                          : s.banTitleEmpty(slot.seq)
                       }
                     >
-                      <span className="slot-seq">B{slot.seq}</span>
-                      <span className="ban-name">{action ? action.champ_name : '—'}</span>
-                      {ch && <span className="ban-role">{ch.role}</span>}
+                      <span className="slot-seq">{s.banSeq(slot.seq)}</span>
+                      <span className="ban-name">{action ? champName(action.champ_name) : '—'}</span>
+                      {ch && <span className="ban-role">{roleLabel[ch.role] ?? ch.role}</span>}
                     </button>
                   )
                 })}
@@ -419,44 +426,42 @@ export default function DraftBoard({ data }: Props) {
                         onClick={() => openPicker(slot)}
                         title={
                           action
-                            ? `G${game.gameNumber} pick #${slot.seq}: ${action.champ_name} — click to change`
-                            : `Pick slot #${slot.seq} — click to choose`
+                            ? s.pickTitleFilled(game.gameNumber, slot.seq, champName(action.champ_name))
+                            : s.pickTitleEmpty(slot.seq)
                         }
                       >
                         <span className="slot-seq">#{slot.seq}</span>
-                        <span className="pick-order">Pick {idx + 1}</span>
+                        <span className="pick-order">{s.pickOrder(idx + 1)}</span>
                         {action ? (
                           <>
-                            <span className="pick-name">{action.champ_name}</span>
-                            <span className="pr-role">{ch?.role ?? ''}</span>
+                            <span className="pick-name">{champName(action.champ_name)}</span>
+                            <span className="pr-role">{ch ? roleLabel[ch.role] ?? ch.role : ''}</span>
                             {player && (
                               <span className="pick-player">
                                 {player.name}
                                 {entry ? (
                                   <span className="tag tag-comfort">
-                                    comfort {entry.games}g · {pct(entry.win_rate, 0)}
+                                    {s.comfortTag(entry.games, pct(entry.win_rate, 0))}
                                   </span>
                                 ) : (
-                                  <span className="tag tag-muted">off-pool</span>
+                                  <span className="tag tag-muted">{s.offPool}</span>
                                 )}
                               </span>
                             )}
                             {conflict != null && (
-                              <span className="tag tag-warning">
-                                Locked · picked G{conflict}
-                              </span>
+                              <span className="tag tag-warning">{s.conflict(conflict)}</span>
                             )}
                           </>
                         ) : (
-                          <span className="pick-empty">Select champion…</span>
+                          <span className="pick-empty">{s.pickEmpty}</span>
                         )}
                       </button>
                       {action && (
                         <button
                           className="btn-icon btn-clear"
                           onClick={() => clearSlot(gameIdx, slot.seq)}
-                          aria-label={`Clear ${action.champ_name}`}
-                          title="Clear this slot"
+                          aria-label={`${s.clearSlotTitle}: ${champName(action.champ_name)}`}
+                          title={s.clearSlotTitle}
                         >
                           ✕
                         </button>
@@ -472,12 +477,9 @@ export default function DraftBoard({ data }: Props) {
 
       <div className="board-foot">
         <button className="btn" onClick={() => clearGame(gameIdx)}>
-          Clear G{game.gameNumber}
+          {s.clearGame(game.gameNumber)}
         </button>
-        <span className="muted">
-          Hard Fearless rule: every champion <strong>picked</strong> in an earlier game is locked for
-          both teams. Bans reset each game.
-        </span>
+        <span className="muted">{s.fearlessRule}</span>
       </div>
 
       <div className="comfort-grid">
@@ -488,19 +490,18 @@ export default function DraftBoard({ data }: Props) {
             <section key={side} className="card comfort-card">
               <header className="card-head">
                 <h3>
-                  {team.name} · comfort picks <span className="muted">({side} side)</span>
+                  {team.name} · {s.comfortTitle}{' '}
+                  <span className="muted">({s.sideWord(side)})</span>
                 </h3>
-                <span className="muted">
-                  {locked.size} of their picks locked
-                </span>
+                <span className="muted">{s.lockedPicks(locked.size)}</span>
               </header>
               <div className="comfort-players">
                 {team.players.map((p) => (
                   <div key={p.id} className="comfort-player">
                     <div className="comfort-who">
-                      <span className="role-badge">{p.role}</span>
+                      <span className="role-badge">{roleLabel[p.role] ?? p.role}</span>
                       <span className="comfort-name">{p.name}</span>
-                      <span className="muted">{p.pool.length} champs</span>
+                      <span className="muted">{s.champsCount(p.pool.length)}</span>
                     </div>
                     <div className="comfort-chips">
                       {p.pool.slice(0, 6).map((e) => {
@@ -510,11 +511,15 @@ export default function DraftBoard({ data }: Props) {
                           <span
                             key={e.name}
                             className={`champ-chip ${isLocked ? 'locked' : ''} ${isUsed && !isLocked ? 'used' : ''}`}
-                            title={`${e.name}: ${e.games} games, ${pct(e.win_rate)} WR${
-                              isLocked ? ` — locked (picked G${locked.get(e.name)})` : ''
-                            }`}
+                            title={s.chipTitle(
+                              champName(e.name),
+                              e.games,
+                              pct(e.win_rate),
+                              locked.get(e.name),
+                            )}
                           >
-                            {e.name} <span className="chip-games">{e.games}g</span>
+                            {champName(e.name)}{' '}
+                            <span className="chip-games">{s.gamesUnit(e.games)}</span>
                           </span>
                         )
                       })}
@@ -531,6 +536,7 @@ export default function DraftBoard({ data }: Props) {
         <ChampionPicker
           ctx={pickerCtx}
           champions={data.champions}
+          lang={lang}
           onSelect={onSelectChampion}
           onClose={() => setPicker(null)}
         />

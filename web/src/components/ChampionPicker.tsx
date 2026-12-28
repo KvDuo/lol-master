@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Champion, Team, TeamPlayer } from '../types'
-import { ROLE_LABEL, ROLE_ORDER, pct } from '../lib'
+import type { Lang } from '../i18n'
+import { CHAMPION_ZH, ROLE_LABEL, champ, strings } from '../i18n'
+import { ROLE_ORDER, pct } from '../lib'
 
 export interface PickerContext {
   seq: number
@@ -21,11 +23,14 @@ type SortMode = 'recommended' | 'presence' | 'win_rate' | 'picks'
 interface Props {
   ctx: PickerContext
   champions: Champion[]
+  lang: Lang
   onSelect: (champ: Champion) => void
   onClose: () => void
 }
 
-export default function ChampionPicker({ ctx, champions, onSelect, onClose }: Props) {
+export default function ChampionPicker({ ctx, champions, lang, onSelect, onClose }: Props) {
+  const s = strings(lang)
+  const roleLabel = ROLE_LABEL[lang]
   const [query, setQuery] = useState('')
   const [role, setRole] = useState<string>('ALL')
   const [sort, setSort] = useState<SortMode>('recommended')
@@ -44,15 +49,23 @@ export default function ChampionPicker({ ctx, champions, onSelect, onClose }: Pr
     const q = query.trim().toLowerCase()
     const list = champions
       .filter((c) => (role === 'ALL' ? true : c.role === role))
-      .filter((c) => (q ? c.name.toLowerCase().includes(q) : true))
+      .filter((c) => {
+        if (!q) return true
+        const zh = (CHAMPION_ZH[c.name] ?? '').toLowerCase()
+        return c.name.toLowerCase().includes(q) || zh.includes(q)
+      })
       .map((c) => {
         const lockedAt = ctx.locked.get(c.name)
         const usedAt = ctx.used.get(c.name)
         const isCurrent = ctx.currentChamp === c.name
         let disabledReason: string | null = null
         if (!isCurrent) {
-          if (lockedAt != null) disabledReason = `Fearless locked · picked G${lockedAt}`
-          else if (usedAt) disabledReason = `${usedAt.type === 'ban' ? 'Banned' : 'Picked'} in G${ctx.gameNumber}`
+          if (lockedAt != null) disabledReason = s.lockedReason(lockedAt)
+          else if (usedAt)
+            disabledReason =
+              usedAt.type === 'ban'
+                ? s.bannedThisGame(ctx.gameNumber)
+                : s.pickedThisGame(ctx.gameNumber)
         }
         const player = ctx.type === 'pick' ? ctx.teamPlayers.find((p) => p.role === c.role) : undefined
         const entry = player?.pool.find((e) => e.name === c.name)
@@ -76,12 +89,14 @@ export default function ChampionPicker({ ctx, champions, onSelect, onClose }: Pr
       return b.champ.picks - a.champ.picks
     })
     return list
-  }, [champions, query, role, sort, ctx])
+  }, [champions, query, role, sort, ctx, s])
 
-  const title =
-    ctx.type === 'ban'
-      ? `G${ctx.gameNumber} · ${ctx.side === 'blue' ? 'Blue' : 'Red'} side ban · ${ctx.teamName}`
-      : `G${ctx.gameNumber} · ${ctx.side === 'blue' ? 'Blue' : 'Red'} side pick · ${ctx.teamName}`
+  const title = s.pickerTitle(
+    ctx.gameNumber,
+    ctx.side === 'blue' ? s.sideBlue : s.sideRed,
+    ctx.type === 'ban' ? s.pickerBan : s.pickerPick,
+    ctx.teamName,
+  )
 
   return (
     <div className="picker-overlay" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
@@ -90,9 +105,7 @@ export default function ChampionPicker({ ctx, champions, onSelect, onClose }: Pr
           <div>
             <div className="picker-title">{title}</div>
             <div className="picker-sub">
-              {ctx.type === 'pick'
-                ? 'Comfort picks for each role are highlighted. Sorted with player familiarity.'
-                : 'Most contested champions (pick + ban presence) are recommended for bans.'}
+              {ctx.type === 'pick' ? s.pickerSubPick : s.pickerSubBan}
             </div>
           </div>
           <button className="btn-icon" onClick={onClose} aria-label="Close">
@@ -104,10 +117,10 @@ export default function ChampionPicker({ ctx, champions, onSelect, onClose }: Pr
           <input
             ref={inputRef}
             className="picker-search"
-            placeholder="Search champion…"
+            placeholder={s.searchPlaceholder}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search champion"
+            aria-label={s.searchPlaceholder}
           />
           <div className="role-chips">
             {['ALL', ...ROLE_ORDER].map((r) => (
@@ -116,7 +129,7 @@ export default function ChampionPicker({ ctx, champions, onSelect, onClose }: Pr
                 className={`chip ${role === r ? 'active' : ''}`}
                 onClick={() => setRole(r)}
               >
-                {r === 'ALL' ? 'All' : ROLE_LABEL[r]}
+                {r === 'ALL' ? s.allRoles : roleLabel[r] ?? r}
               </button>
             ))}
           </div>
@@ -126,50 +139,50 @@ export default function ChampionPicker({ ctx, champions, onSelect, onClose }: Pr
             onChange={(e) => setSort(e.target.value as SortMode)}
             aria-label="Sort champions"
           >
-            <option value="recommended">Sort: Recommended</option>
-            <option value="presence">Sort: Pick + ban</option>
-            <option value="picks">Sort: Picks</option>
-            <option value="win_rate">Sort: Win rate</option>
+            <option value="recommended">{s.sortRecommended}</option>
+            <option value="presence">{s.sortPresence}</option>
+            <option value="picks">{s.sortPicks}</option>
+            <option value="win_rate">{s.sortWinRate}</option>
           </select>
         </div>
 
         <div className="picker-list">
-          {rows.length === 0 && <div className="empty">No champions match.</div>}
-          {rows.map(({ champ, disabledReason, player, entry }) => {
+          {rows.length === 0 && <div className="empty">{s.noChamps}</div>}
+          {rows.map(({ champ: champion, disabledReason, player, entry }) => {
             const disabled = disabledReason != null
             return (
               <button
-                key={champ.name}
+                key={champion.name}
                 className={`picker-row ${disabled ? 'disabled' : ''} ${
-                  ctx.currentChamp === champ.name ? 'current' : ''
+                  ctx.currentChamp === champion.name ? 'current' : ''
                 }`}
                 disabled={disabled}
-                onClick={() => onSelect(champ)}
+                onClick={() => onSelect(champion)}
                 title={
                   disabled
                     ? disabledReason ?? ''
-                    : `${champ.name} · ${pct(champ.win_rate)} win rate over ${champ.picks} picks`
+                    : s.rowTitle(champ(champion.name, lang), pct(champion.win_rate), champion.picks)
                 }
               >
-                <span className="pr-name">{champ.name}</span>
-                <span className="pr-role">{ROLE_LABEL[champ.role] ?? champ.role}</span>
+                <span className="pr-name">{champ(champion.name, lang)}</span>
+                <span className="pr-role">{roleLabel[champion.role] ?? champion.role}</span>
                 <span className="pr-stats">
-                  {champ.picks}P · WR {pct(champ.win_rate, 0)} · {champ.bans}B
+                  {s.statLine(champion.picks, pct(champion.win_rate, 0), champion.bans)}
                 </span>
                 <span className="pr-comfort">
                   {ctx.type === 'pick' && entry && player && !disabled ? (
-                    <>
-                      <span className="tag tag-comfort">
-                        {player.name} · {entry.games}g · {pct(entry.win_rate, 0)}
-                      </span>
-                    </>
+                    <span className="tag tag-comfort">
+                      {s.comfortRow(player.name, entry.games, pct(entry.win_rate, 0))}
+                    </span>
                   ) : ctx.type === 'pick' && !disabled ? (
-                    <span className="tag tag-muted">Not in {player?.name ?? 'pool'}&apos;s pool</span>
+                    <span className="tag tag-muted">{s.notInPool(player?.name ?? '')}</span>
                   ) : null}
                 </span>
                 <span className="pr-state">
                   {disabledReason ? <span className="tag tag-locked">{disabledReason}</span> : null}
-                  {ctx.currentChamp === champ.name ? <span className="tag tag-current">Current</span> : null}
+                  {ctx.currentChamp === champion.name ? (
+                    <span className="tag tag-current">{s.currentTag}</span>
+                  ) : null}
                 </span>
               </button>
             )

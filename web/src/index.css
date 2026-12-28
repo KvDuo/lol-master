@@ -118,6 +118,27 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 
+.lang-toggle {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.lang-toggle:hover {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.lang-toggle:focus-visible {
+  outline: 2px solid var(--series-1);
+  outline-offset: 1px;
+}
+
 /* ---------- generic ---------- */
 .card {
   background: var(--surface);

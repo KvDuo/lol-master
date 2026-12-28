@@ -28,6 +28,9 @@ is that tool.
 
 ## What it does
 
+> **Bilingual UI:** defaults to Chinese (中文) with official 国服 champion names and LPL terminology;
+> toggle to English with the button in the header (choice is remembered).
+
 ### 1. Draft Board (Fearless series tracker)
 
 ![Draft Board G2 — 10 champions locked](docs/screenshots/draft-board-g2-lockouts.png)
@@ -116,6 +119,8 @@ data-pipeline/build_aggregates.py   →  web/public/data/aggregates.json   →  
 - `src/components/ScoutingReport.tsx` + `charts.tsx` — scouting views and chart primitives
   (meters, stat tiles, bar rows, split bar) following a validated colour palette for dark surfaces.
 - `src/types.ts` — typed shape of `aggregates.json`.
+- `src/i18n.ts` — Chinese/English UI strings and the English → 国服中文 champion-name map used by
+  both views and the picker search.
 
 ## Getting started
 

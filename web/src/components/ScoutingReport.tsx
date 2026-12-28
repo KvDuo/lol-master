@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react'
 import type { Aggregates, H2H, Team } from '../types'
-import { ROLE_LABEL, pct } from '../lib'
+import type { Lang } from '../i18n'
+import { ROLE_LABEL, champ, strings } from '../i18n'
+import { pct } from '../lib'
 import { BarRow, Meter, SERIES, SplitBar, StatTile } from './charts'
 
 interface Props {
   data: Aggregates
+  lang: Lang
 }
 
 function findH2H(data: Aggregates, a: string, b: string): H2H | undefined {
@@ -23,10 +26,14 @@ function TendencyCard({
   title,
   subtitle,
   rows,
+  champName,
+  noData,
 }: {
   title: string
   subtitle: string
   rows: [string, number][]
+  champName: (name: string) => string
+  noData: string
 }) {
   const max = rows.reduce((m, r) => Math.max(m, r[1]), 0) || 1
   return (
@@ -36,15 +43,15 @@ function TendencyCard({
         <span className="muted">{subtitle}</span>
       </header>
       {rows.length === 0 ? (
-        <div className="empty">No data</div>
+        <div className="empty">{noData}</div>
       ) : (
         rows.map(([name, count]) => (
           <BarRow
             key={name}
-            label={name}
+            label={champName(name)}
             value={count}
             widthPct={(count / max) * 100}
-            title={`${name}: ${count}`}
+            title={`${champName(name)}: ${count}`}
           />
         ))
       )}
@@ -52,7 +59,11 @@ function TendencyCard({
   )
 }
 
-export default function ScoutingReport({ data }: Props) {
+export default function ScoutingReport({ data, lang }: Props) {
+  const s = strings(lang)
+  const roleLabel = ROLE_LABEL[lang]
+  const champName = (name: string) => champ(name, lang)
+
   const defaultTeam = data.teams.find((t) => t.name === 'Cloud9 Kia') ?? data.teams[0]
   const [teamId, setTeamId] = useState(defaultTeam.id)
   const [oppId, setOppId] = useState(() => defaultOpponent(data, defaultTeam.id))
@@ -84,7 +95,7 @@ export default function ScoutingReport({ data }: Props) {
     <div className="scouting">
       <div className="toolbar card">
         <div className="field">
-          <label htmlFor="scout-team">Team</label>
+          <label htmlFor="scout-team">{s.team}</label>
           <select
             id="scout-team"
             className="select"
@@ -99,7 +110,7 @@ export default function ScoutingReport({ data }: Props) {
           </select>
         </div>
         <div className="field">
-          <label htmlFor="scout-opp">Opponent</label>
+          <label htmlFor="scout-opp">{s.opponent}</label>
           <select
             id="scout-opp"
             className="select"
@@ -119,49 +130,54 @@ export default function ScoutingReport({ data }: Props) {
 
       <section className="card scout-hero">
         <div>
-          <div className="eyebrow">Scouting report</div>
+          <div className="eyebrow">{s.scoutEyebrow}</div>
           <h2 className="scout-name">{team.name}</h2>
-          <div className="muted">
-            {team.series} series · {team.games} games · {team.wins}W–{losses}L · LTA / LCK / LEC / LCS
-            2025–2026
-          </div>
+          <div className="muted">{s.scoutMeta(team.series, team.games, team.wins, losses)}</div>
         </div>
         <div className="hero-figure">
           <div className="hero-value">{pct(team.win_rate)}</div>
-          <div className="hero-label">game win rate</div>
+          <div className="hero-label">{s.heroLabel}</div>
         </div>
       </section>
 
       <div className="scout-grid">
         <section className="card side-split-card">
           <header className="card-head">
-            <h3>Side win rates</h3>
-            <span className="muted">blue vs red side over {team.games} games</span>
+            <h3>{s.sideWinTitle}</h3>
+            <span className="muted">{s.sideWinSub(team.games)}</span>
           </header>
           <div className="side-meter">
             <div className="side-meter-head">
               <span>
-                Blue side <span className="muted">{team.blue.wins}W–{team.blue.games - team.blue.wins}L</span>
+                {s.sideBlue}{' '}
+                <span className="muted">
+                  {s.sideRecord(team.blue.wins, team.blue.games - team.blue.wins)}
+                </span>
               </span>
               <strong>{pct(team.blue.win_rate)}</strong>
             </div>
-            <Meter value={team.blue.win_rate} accent={SERIES[0]} label="Blue side win rate" />
+            <Meter value={team.blue.win_rate} accent={SERIES[0]} label={`${s.sideBlue} ${pct(team.blue.win_rate)}`} />
           </div>
           <div className="side-meter">
             <div className="side-meter-head">
               <span>
-                Red side <span className="muted">{team.red.wins}W–{team.red.games - team.red.wins}L</span>
+                {s.sideRed}{' '}
+                <span className="muted">
+                  {s.sideRecord(team.red.wins, team.red.games - team.red.wins)}
+                </span>
               </span>
               <strong>{pct(team.red.win_rate)}</strong>
             </div>
-            <Meter value={team.red.win_rate} accent={SERIES[1]} label="Red side win rate" />
+            <Meter value={team.red.win_rate} accent={SERIES[1]} label={`${s.sideRed} ${pct(team.red.win_rate)}`} />
           </div>
         </section>
 
         <section className="card h2h-card">
           <header className="card-head">
-            <h3>Head-to-head vs {opponent.name}</h3>
-            <span className="muted">{h2h ? `last ${h2h.last.slice(0, 10)}` : 'no meetings'}</span>
+            <h3>{s.h2hTitle(opponent.name)}</h3>
+            <span className="muted">
+              {h2h ? s.lastMeeting(h2h.last.slice(0, 10)) : s.noMeetings}
+            </span>
           </header>
           {h2h ? (
             <>
@@ -182,67 +198,62 @@ export default function ScoutingReport({ data }: Props) {
                   { name: opponent.name, value: oppWins, color: SERIES[1] },
                 ]}
               />
-              <div className="muted small">{h2h.games} games played between these teams</div>
+              <div className="muted small">{s.h2hGames(h2h.games)}</div>
             </>
           ) : (
-            <div className="empty">No games between these teams in the dataset.</div>
+            <div className="empty">{s.h2hEmpty}</div>
           )}
         </section>
       </div>
 
       <section className="macro-section">
         <header className="section-head">
-          <h3>Macro profile</h3>
-          <span className="muted">
-            share of games where the team got the objective first · {m.games_with_feed} games with
-            event feeds
-          </span>
+          <h3>{s.macroTitle}</h3>
+          <span className="muted">{s.macroSub(m.games_with_feed)}</span>
         </header>
         <div className="stat-tiles">
           <StatTile
-            label="First blood"
+            label={s.tileFirstBlood}
             value={pct(m.first_blood_rate)}
             meter={m.first_blood_rate}
-            hint="Share of games where the team drew first blood"
+            hint={s.hintFirstBlood}
           />
           <StatTile
-            label="First tower"
+            label={s.tileFirstTower}
             value={pct(m.first_tower_rate)}
             meter={m.first_tower_rate}
-            hint="Share of games where the team destroyed the first tower"
+            hint={s.hintFirstTower}
           />
           <StatTile
-            label="First drake"
+            label={s.tileFirstDrake}
             value={pct(m.first_drake_rate)}
             meter={m.first_drake_rate}
-            hint="Share of games where the team took the first dragon"
+            hint={s.hintFirstDrake}
           />
           <StatTile
-            label="First voidgrubs"
+            label={s.tileFirstVoidgrub}
             value={pct(m.first_voidgrub_rate)}
             meter={m.first_voidgrub_rate}
-            hint="Share of games where the team took the first voidgrubs"
+            hint={s.hintFirstVoidgrub}
           />
           <StatTile
-            label="First baron"
+            label={s.tileFirstBaron}
             value={pct(m.first_baron_rate)}
             meter={m.first_baron_rate}
-            hint="Share of games where the team took the first Baron Nashor"
+            hint={s.hintFirstBaron}
           />
           <StatTile
-            label="Avg game length"
-            value={m.avg_duration_min != null ? `${m.avg_duration_min} min` : '—'}
-            hint="Average game duration across games with event feeds"
+            label={s.tileAvgLength}
+            value={m.avg_duration_min != null ? s.minutes(m.avg_duration_min) : '—'}
+            hint={s.hintAvgLength}
           />
         </div>
       </section>
 
       <section className="roster-section">
         <header className="section-head">
-          <h3>Roster &amp; champion pools</h3>
-          <span className="muted">
-            Fearless depth = unique champions played for this team. Bars show games on the champion.
-          </span>
+          <h3>{s.rosterTitle}</h3>
+          <span className="muted">{s.rosterSub}</span>
         </header>
         <div className="roster-grid">
           {team.players.map((p) => {
@@ -251,22 +262,19 @@ export default function ScoutingReport({ data }: Props) {
               <article key={p.id} className="card player-card">
                 <header className="player-head">
                   <div>
-                    <span className="role-badge">{ROLE_LABEL[p.role] ?? p.role}</span>
+                    <span className="role-badge">{roleLabel[p.role] ?? p.role}</span>
                     <span className="player-name">{p.name}</span>
                   </div>
-                  <div className="muted small">
-                    {p.games_for_team} games ·{' '}
-                    <strong title="Unique champions played for this team">{p.pool.length} champs</strong>
-                  </div>
+                  <div className="muted small">{s.playerMeta(p.games_for_team, p.pool.length)}</div>
                 </header>
                 <div className="pool-bars">
                   {p.pool.slice(0, 8).map((e) => (
                     <BarRow
                       key={e.name}
-                      label={e.name}
-                      value={`${e.games}g · ${pct(e.win_rate, 0)}`}
+                      label={champName(e.name)}
+                      value={s.gamesWr(e.games, pct(e.win_rate, 0))}
                       widthPct={(e.games / max) * 100}
-                      title={`${e.name}: ${e.games} games, ${pct(e.win_rate)} win rate`}
+                      title={s.poolBarTitle(champName(e.name), e.games, pct(e.win_rate))}
                     />
                   ))}
                 </div>
@@ -278,24 +286,30 @@ export default function ScoutingReport({ data }: Props) {
 
       <section className="tendency-section">
         <header className="section-head">
-          <h3>Draft tendencies</h3>
-          <span className="muted">from {team.games} valid games with complete drafts</span>
+          <h3>{s.tendencyTitle}</h3>
+          <span className="muted">{s.tendencySub(team.games)}</span>
         </header>
         <div className="tendency-grid">
           <TendencyCard
-            title="First-pick priorities"
-            subtitle="first pick of the game"
+            title={s.firstPickTitle}
+            subtitle={s.firstPickSub}
             rows={team.first_picks.slice(0, 6) as [string, number][]}
+            champName={champName}
+            noData={s.noData}
           />
           <TendencyCard
-            title="Most banned"
-            subtitle="bans by this team"
+            title={s.mostBannedTitle}
+            subtitle={s.mostBannedSub}
             rows={team.bans.slice(0, 6) as [string, number][]}
+            champName={champName}
+            noData={s.noData}
           />
           <TendencyCard
-            title="Most picked"
-            subtitle="champions picked by this team"
+            title={s.mostPickedTitle}
+            subtitle={s.mostPickedSub}
             rows={team.picks.slice(0, 6) as [string, number][]}
+            champName={champName}
+            noData={s.noData}
           />
         </div>
       </section>

@@ -2,15 +2,6 @@ import type { Champion, DraftAction, PresetGame, Team, TeamPlayer } from './type
 
 export const ROLE_ORDER = ['TOP', 'JUNGLE', 'MID', 'BOT', 'SUPPORT', 'FLEX']
 
-export const ROLE_LABEL: Record<string, string> = {
-  TOP: 'Top',
-  JUNGLE: 'Jungle',
-  MID: 'Mid',
-  BOT: 'Bot',
-  SUPPORT: 'Support',
-  FLEX: 'Flex',
-}
-
 export function pct(x: number | null | undefined, digits = 1): string {
   if (x == null) return '—'
   return `${(x * 100).toFixed(digits)}%`
