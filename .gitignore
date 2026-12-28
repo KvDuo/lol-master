@@ -1,0 +1,35 @@
+# --- GRID / Cloud9 hackathon data (NEVER commit) ---
+dataset/
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+*.jsonl.gz
+*.parquet
+*.sqlite
+*.sqlite3
+*.duckdb
+STL_DATA_DIR
+
+# Note: web/public/data/aggregates.json is a small aggregate-statistics file
+# (plus tiny demo excerpts) that the dataset README explicitly allows committing.
+# Raw data and derived copies of raw data must never be committed.
+
+# --- Python ---
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# --- Node ---
+node_modules/
+dist/
+.env
+.env.local
+
+# --- JetBrains ---
+.idea/*
+!.idea/runConfigurations/
+*.iml
+
+# --- OS ---
+.DS_Store
